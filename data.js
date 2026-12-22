@@ -50,13 +50,26 @@
   // part:pickN:begin（shared-workflows の template/parts/data/pickN.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
   function pickN(R, a, n) { return shuffle(R, a).slice(0, n); }
   // part:pickN:end
+  // part:freshTag:begin（shared-workflows の template/parts/data/freshTag.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
+  function freshTag(tag, from) { const m = /\|(\d{4}-\d\d-\d\d):/.exec(String(tag || "")); return !m || m[1] >= from; }
+  // part:freshTag:end
+  // part:wrongByRank:begin（shared-workflows の template/parts/data/wrongByRank.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
+  function wrongByRank(R, ans, pool, n) { const u = [...new Set(pool)].filter((v) => v !== ans), lo = u.filter((v) => v < ans), hi = u.filter((v) => v > ans); if (lo.length + hi.length < n) return pickN(R, u, n); const a = Math.max(0, n - hi.length), b = Math.min(n, lo.length), r = a + Math.floor(R() * (b - a + 1)); return [...pickN(R, lo, r), ...pickN(R, hi, n - r)]; }
+  // part:wrongByRank:end
   const MEDIA = { nensu: "何年？", kisan: "いつから？", yuyo: "止まる？", koshin: "振り出し？", engo: "使うには？" };
   const WHO = ["Aさん", "Bさん", "Cさん", "Dさん"];
   const LEND = ["友だちに貸したお金", "売った車の代金", "立てかえたお金", "仕事の代金"];
   const THING = ["自転車", "車", "スマホ", "家の窓"];
   const nOpt = (lv) => (lv === 0 ? 3 : 4);
+  // 2026-12-24 以降の日と練習：選び肢が数（「3年」など）なら、正解より小さい選び肢の数を同じ割合で決める（正解が大きさの真ん中に集まる偏り 71/117 を直す）。過去の日は変えない
+  const FRESH_FROM = "2026-12-24";
+  let freshNow = false;
+  const numOf = (o) => { const ms = String(o).match(/\d+/g); return ms && ms.length === 1 ? Number(ms[0]) : NaN; };
   function choose(R, lv, ans, pool) {
-    const wrong = pickN(R, [...new Set(pool)].filter((x) => x !== ans), nOpt(lv) - 1);
+    const u = [...new Set(pool)].filter((x) => x !== ans), vals = [ans, ...u].map(numOf);
+    const wrong = freshNow && vals.every((v) => !isNaN(v)) && new Set(vals).size === vals.length
+      ? wrongByRank(R, numOf(ans), u.map(numOf), nOpt(lv) - 1).map((v) => u.find((x) => numOf(x) === v))
+      : pickN(R, u, nOpt(lv) - 1);
     return shuffle(R, [ans, ...wrong]);
   }
   const ym = (y, m) => `${y}年${m}月`;
@@ -186,7 +199,9 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = Object.prototype.hasOwnProperty.call(BY, kind) ? BY[kind] : null;
     if (!k) return null;
+    freshNow = freshTag(tag, FRESH_FROM);
     const p = k.make(rng(seedOf(tag)), k.lv);
+    freshNow = false;
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: k.why, grp: k.grp, gwhy: GRP_WHY[k.grp], media: MEDIA[k.media], type: "act", rev: false, src: k.src.map((s) => SRC[s]), ...p };
   }
   const keyOf = (P) => `${P.kind}:${P.q}:${P.opts.slice().sort().join("/")}`;
